@@ -117,6 +117,31 @@ CREATE TABLE IF NOT EXISTS audit_state (
     updated_ms INTEGER NOT NULL,
     PRIMARY KEY (user_id, sheet)
 );
+-- the gallery false-negative grid pages (clean.py); items from pack_fn.py via load-fn
+CREATE TABLE IF NOT EXISTS fn_items (
+    id    INTEGER PRIMARY KEY,
+    item  TEXT UNIQUE NOT NULL,  -- opaque id; fn_items_private.tsv on Aqua maps it to the gallery key
+    query TEXT NOT NULL,
+    kind  TEXT NOT NULL CHECK (kind IN ('query', 'ref_real', 'ref_synth', 'cand', 'check')),
+    pos   INTEGER NOT NULL,
+    img   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS fn_items_query ON fn_items(query, kind, pos);
+-- only marked tiles have a row; on a finished page every other tile counts as no
+CREATE TABLE IF NOT EXISTS fn_marks (
+    user_id    INTEGER NOT NULL REFERENCES users(id),
+    item_id    INTEGER NOT NULL REFERENCES fn_items(id),
+    label      TEXT NOT NULL CHECK (label IN ('yes', 'unsure')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (user_id, item_id)
+);
+CREATE TABLE IF NOT EXISTS fn_pages (
+    user_id   INTEGER NOT NULL REFERENCES users(id),
+    query     TEXT NOT NULL,
+    opened_at TEXT NOT NULL DEFAULT (datetime('now')),
+    done_at   TEXT,  -- "Done" pressed
+    PRIMARY KEY (user_id, query)
+);
 """
 
 use_x_accel = os.environ.get("LABELWEB_X_ACCEL", "0") == "1"
@@ -838,3 +863,4 @@ def export(out_dir, min_check_accuracy):
 
 import audit  # noqa: E402,F401  registers the /audit pages and audit-export
 import review  # noqa: E402,F401  registers /review, the visual check of the finished labels
+import clean  # noqa: E402,F401  registers /clean, the gallery false-negative grid pages, load-fn and export-fn

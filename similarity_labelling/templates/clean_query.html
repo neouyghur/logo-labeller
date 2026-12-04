@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block main_class %}full{% endblock %}
+{% block body %}
+<style>
+  main.full { max-width: 1600px; }
+  .head { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 8px 0 10px;
+          border-bottom: 1px solid var(--line); }
+  .ref { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+  .qimg { width: 168px; height: 168px; background: #fff; border: 4px solid var(--focus); border-radius: 8px;
+          padding: 6px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .qimg img, .known img { max-width: 100%; max-height: 100%; }
+  .known { display: flex; flex-wrap: wrap; gap: 6px; max-width: 640px; }
+  .known div { width: 76px; height: 76px; background: #fff; border-radius: 6px; padding: 4px;
+               display: flex; align-items: center; justify-content: center; border: 3px solid #7cc39b; }
+  .known div.s { border-color: #8fb3e8; }
+  .side { flex: 1; min-width: 240px; font-size: 14px; }
+  .side p { margin: 0 0 6px; }
+  .tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .count { font-weight: 600; }
+  .count .y { color: var(--yes); } .count .u { color: var(--unsure); }
+  #status { color: var(--muted); font-size: 13px; }
+  #status.bad { color: var(--no); font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile, 120px), 1fr));
+          gap: 8px; margin: 14px 0; }
+  .tile { position: relative; aspect-ratio: 1; background: #fff; border: 4px solid transparent; border-radius: 8px;
+          padding: 4px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+          box-shadow: 0 0 0 1px var(--line); user-select: none; }
+  .tile img { max-width: 100%; max-height: 100%; pointer-events: none; }
+  .tile.yes { border-color: var(--yes); box-shadow: none; }
+  .tile.unsure { border-color: var(--unsure); box-shadow: none; }
+  .tile.yes::after, .tile.unsure::after { position: absolute; top: 2px; right: 2px; color: #fff; font: 700 13px/20px system-ui;
+          width: 20px; height: 20px; border-radius: 10px; text-align: center; }
+  .tile.yes::after { content: "✓"; background: var(--yes); }
+  .tile.unsure::after { content: "?"; background: var(--unsure); }
+  nav.q { display: flex; justify-content: space-between; align-items: center; margin: 12px 0 24px; gap: 12px; }
+  .legend { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 3px 0 8px; }
+</style>
+<header>
+  <span>{{ session.name }} · <a href="{{ url_for('clean.index') }}">all queries</a> · query {{ num }} / {{ total }}
+        · you finished {{ n_mine }}</span>
+  <form method="post" action="{{ url_for('logout') }}"><button class="link">Log out</button></form>
+</header>
+<div class="head">
+  <div class="ref">
+    <div class="qimg"><img src="{{ url_for('image', relpath=q_img) }}" alt="query"></div>
+    <div class="known" title="known matches of this query">
+      {% for r in refs_real %}<div><img src="{{ url_for('image', relpath=r.img) }}" alt=""></div>{% endfor %}
+      {% for r in refs_synth %}<div class="s"><img src="{{ url_for('image', relpath=r.img) }}" alt=""></div>{% endfor %}
+    </div>
+    <div class="side">
+      <p><strong>Query {{ query }}</strong> (blue frame) and some of its known matches
+         (<span class="legend" style="background:#7cc39b"></span>real,
+          <span class="legend" style="background:#8fb3e8"></span>generated).</p>
+      <p>Click every logo below that is <strong>the same or a similar logo</strong> to the query (same test as in the
+         similarity study). Click again for <strong>unsure</strong>, a third time to clear; shift-click goes straight to
+         unsure. Logos you leave unmarked count as <strong>not similar</strong> when you press Done.</p>
+      <div class="tools">
+        <span class="count"><span class="y" id="n-yes">0</span> similar · <span class="u" id="n-unsure">0</span> unsure
+              · {{ grid | length }} logos</span>
+        <label>size <input type="range" id="size" min="80" max="232" step="8" value="120"></label>
+        <button class="primary" id="done-top">Done{% if done %} (finished before){% endif %}</button>
+        <span id="status">all saved</span>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="grid" id="grid">
+  {% for r in grid %}<div class="tile{% if marks.get(r.item) %} {{ marks[r.item] }}{% endif %}" data-item="{{ r.item }}"><img loading="lazy" src="{{ url_for('image', relpath=r.img) }}" alt=""></div>{% endfor %}
+</div>
+<nav class="q">
+  {% if prev %}<a href="{{ prev }}">← previous query</a>{% else %}<span></span>{% endif %}
+  <button class="primary" id="done-bottom">Done: the rest are not similar</button>
+  {% if next %}<a href="{{ next }}">next query →</a>{% else %}<span></span>{% endif %}
+</nav>
+<script>
+(() => {
+  const saveUrl = {{ url_for('clean.save', query=query) | tojson }};
+  const grid = document.getElementById("grid");
+  const status = document.getElementById("status");
+  const pending = {};          // item -> "yes" | "unsure" | "" not yet acknowledged by the server
+  let timer = null, busy = false;
+
+  function counts() {
+    document.getElementById("n-yes").textContent = grid.querySelectorAll(".tile.yes").length;
+    document.getElementById("n-unsure").textContent = grid.querySelectorAll(".tile.unsure").length;
+  }
+  function setStatus(text, bad) { status.textContent = text; status.classList.toggle("bad", !!bad); }
+
+  async function flush(done) {
+    if (busy) { if (done) setTimeout(() => flush(done), 300); return; }
+    const sent = Object.assign({}, pending);
+    if (!Object.keys(sent).length && !done) return;
+    busy = true; setStatus("saving…");
+    try {
+      const r = await fetch(saveUrl, { method: "POST", headers: { "Content-Type": "application/json" },
+                                       body: JSON.stringify({ marks: sent, done: !!done }) });
+      if (!r.ok) throw new Error(r.status);
+      const out = await r.json();
+      for (const [k, v] of Object.entries(sent)) if (pending[k] === v) delete pending[k];
+      busy = false;
+      setStatus(Object.keys(pending).length ? "saving…" : "all saved");
+      if (Object.keys(pending).length) schedule();
+      if (done && out.next) location.href = out.next;
+    } catch (e) {
+      busy = false;
+      setStatus("not saved, retrying (check your connection)", true);
+      clearTimeout(timer); timer = setTimeout(() => flush(done), 3000);
+    }
+  }
+  function schedule() { clearTimeout(timer); timer = setTimeout(() => flush(false), 600); }
+
+  grid.addEventListener("click", (ev) => {
+    const t = ev.target.closest(".tile");
+    if (!t) return;
+    const cur = t.classList.contains("yes") ? "yes" : t.classList.contains("unsure") ? "unsure" : "";
+    const nxt = ev.shiftKey ? (cur === "unsure" ? "" : "unsure") : { "": "yes", yes: "unsure", unsure: "" }[cur];
+    t.classList.remove("yes", "unsure");
+    if (nxt) t.classList.add(nxt);
+    pending[t.dataset.item] = nxt;
+    counts(); schedule();
+  });
+  for (const id of ["done-top", "done-bottom"])
+    document.getElementById(id).addEventListener("click", () => { clearTimeout(timer); flush(true); });
+  addEventListener("pagehide", () => {
+    if (Object.keys(pending).length)
+      fetch(saveUrl, { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+                       body: JSON.stringify({ marks: pending, done: false }) });
+  });
+  addEventListener("beforeunload", (ev) => { if (Object.keys(pending).length) ev.preventDefault(); });
+
+  const size = document.getElementById("size");
+  try { const v = localStorage.getItem("fn-tile"); if (v) size.value = v; } catch (e) {}
+  const applySize = () => grid.style.setProperty("--tile", size.value + "px");
+  size.addEventListener("input", () => { applySize(); try { localStorage.setItem("fn-tile", size.value); } catch (e) {} });
+  applySize(); counts();
+})();
+</script>
+{% endblock %}

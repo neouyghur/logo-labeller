@@ -1,0 +1,20 @@
+#!/bin/bash -l
+#PBS -N fn_pack
+#PBS -P SYFBPN3413
+#PBS -l select=1:ncpus=8:mem=32GB
+#PBS -l walltime=4:00:00
+#PBS -o /work/SAIVT/LOGO/logs/labelling/
+#PBS -e /work/SAIVT/LOGO/logs/labelling/
+# Gallery false-negative round: candidate pairs (make_fn_pairs.py) then the WebP pack for /clean/ (pack_fn.py).
+# Smoke test: qsub -v QUERIES=3,OUT=/work/SAIVT/LOGO/labelling/fn_202612_smoke fn_pack.pbs
+# Full run:   qsub fn_pack.pbs
+set -eo pipefail
+mkdir -p /work/SAIVT/LOGO/logs/labelling
+OUT=${OUT:-/work/SAIVT/LOGO/labelling/fn_202612}
+K=${K:-150}
+PY=$HOME/.conda/envs/10MLOGO/bin/python
+echo "out: $OUT  k: $K  queries: ${QUERIES:-all}"
+cd "$HOME/workspace/Logo-dataset-projects/similarity_labelling"
+$PY -u make_fn_pairs.py --k "$K" --queries "${QUERIES:-0}" --out "$OUT"
+$PY -u pack_fn.py --cands "$OUT/candidates.tsv" --out "$OUT/pack" --workers "${NCPUS:-8}"
+ls -la "$OUT" "$OUT/pack"

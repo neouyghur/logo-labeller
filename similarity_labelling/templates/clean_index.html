@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block main_class %}wide{% endblock %}
+{% block body %}
+<style>
+  td img { width: 44px; height: 44px; object-fit: contain; background: #fff; border-radius: 4px; display: block; }
+  .done { color: var(--yes); font-weight: 600; } .open { color: var(--unsure); }
+</style>
+<header>
+  <span>{{ session.name }}{% if me %} ({{ me }}){% endif %} · gallery cleaning</span>
+  <form method="post" action="{{ url_for('logout') }}"><button class="link">Log out</button></form>
+</header>
+<h2>Gallery cleaning: find unlabelled matches</h2>
+<p>Each page shows one query with the gallery logos the retrieval models rank highest. Mark the ones that are the same
+   or a similar logo. You finished <strong>{{ n_mine }}</strong> of {{ total }} queries.</p>
+<p><a class="primary" href="{{ url_for('clean.next_query') }}">{% if n_mine %}Continue{% else %}Start{% endif %}</a></p>
+{% if people %}
+<h2>Labellers</h2>
+<table>
+  <tr><th>labeller</th><th>pages done</th><th>similar</th><th>unsure</th><th>hidden known matches found</th></tr>
+  {% for p in people %}
+  <tr><td>{{ p.who }}</td><td>{{ p.pages }}</td><td>{{ p.yes }}</td><td>{{ p.unsure }}</td>
+      <td>{{ p.found }} / {{ p.checks }}{% if p.checks %} ({{ (100 * p.found / p.checks) | round | int }}%){% endif %}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+<h2>Queries</h2>
+<table>
+  <tr><th></th><th>query</th><th>logos</th><th>you</th><th>your similar / unsure</th><th>labellers done</th></tr>
+  {% for r in rows %}
+  <tr><td>{% if r.img %}<img loading="lazy" src="{{ url_for('image', relpath=r.img) }}" alt="">{% endif %}</td>
+      <td><a href="{{ url_for('clean.page', query=r.query) }}">{{ r.query }}</a></td><td>{{ r.n }}</td>
+      <td class="{{ r.state }}">{{ {'done': 'done', 'open': 'started'}.get(r.state, '') }}</td>
+      <td>{% if r.yes or r.unsure %}{{ r.yes }} / {{ r.unsure }}{% endif %}</td><td>{{ r.n_done }}</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

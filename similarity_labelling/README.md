@@ -160,6 +160,39 @@ sudo labelweb-admin audit-export /srv/labelweb/data/audit_export
 writes `labels_<sheet>_<labeller>.tsv` in the sheets' own export format, plus
 `audit_labellers.tsv` (labeller, email, sheet, last save).
 
+## Gallery false-negative cleaning (`clean.py`, `/clean/`)
+
+One grid page per cvpr2027 query, behind the team passcode (like `/review/`): the query, a strip of
+known matches (8 real, 4 generated positives) and its candidate gallery images. Labellers click the
+logos that are the same or similar to the query (click again: unsure; again: clear); marks save as
+they are made, and "Done" finishes the page, after which unmarked tiles count as no.
+
+Candidates (Aqua, `fn_pack.pbs`): `make_fn_pairs.py` takes, per query and per method of the 2026-11-20
+query audit (6 methods, `evaluation/results/10MLOGO_202610d_perquery/query_audit/*.npz`), the first 150
+**gallery** images of the ranking (every query-set item skipped before counting), unions them, and
+drops gallery copies of any query-set item (same bytes, or DINOv2 and SigLIP2-So400m both >= 0.95).
+`pack_fn.py` re-encodes every image as WebP under opaque names (`fn202612/<h>/<h>.webp`) and hides
+two known real positives per query among the candidates as checks (`check_recall` in the export).
+
+```bash
+qsub fn_pack.pbs        # -> /work/SAIVT/LOGO/labelling/fn_202612/{candidates.tsv,pack/}
+```
+
+The pack is too big for the GitHub route; copy `pack/images_fn.tar` and `pack/fn_items.csv` to the VM
+by hand. The code still goes through `publish_repo.sh` (code only) and `sudo labelweb-sync`. Then on the VM:
+
+```bash
+df -h /srv                                   # room for the tar and its extracted copy
+sudo tar -xf ~/images_fn.tar -C /srv/labelweb/images --no-same-owner --no-same-permissions
+sudo chown -R labelweb:labelweb /srv/labelweb/images/fn202612 && sudo chmod -R a+rX /srv/labelweb/images/fn202612
+sudo install -o labelweb -m 640 ~/fn_items.csv /srv/labelweb/data/fn_items.csv
+sudo labelweb-admin load-fn /srv/labelweb/data/fn_items.csv   # reports images missing on disk
+sudo labelweb-admin export-fn /srv/labelweb/data/fn_export    # fn_answers, fn_summary, fn_annotators
+```
+
+The export uses opaque item ids; `fn_items_private.tsv` (Aqua only, in the pack folder) maps each to its
+gallery key, file_path and company.
+
 ## Results and backups
 
 ```bash
@@ -208,6 +241,8 @@ Restore from it: `sqlite3 labels.sqlite3 < labels.sql`. The dump holds emails: k
 | `app.py` | the site, plus admin commands `init-db`, `load-pairs`, `allow-email`, `remove-email`, `list-users`, `export` |
 | `templates/` | login, pair, done pages |
 | `pack_images.py`, `pack_images.pbs` | Aqua side: collect the pair images into one tar |
+| `clean.py`, `templates/clean_*.html` | `/clean/` grid pages for gallery false negatives, `load-fn`, `export-fn` |
+| `make_fn_pairs.py`, `pack_fn.py`, `fn_pack.pbs` | Aqua side: false-negative candidates and their WebP pack |
 | `deploy/setup_vm.sh` | VM install: user, venv, env file, systemd, nginx, cron |
 | `deploy/labelweb-admin` | runs an admin command as `labelweb` with the env loaded |
 | `publish_repo.sh`, `deploy/labelweb-sync` | Aqua → GitHub → VM transfer (see above) |
