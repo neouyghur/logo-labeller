@@ -10,8 +10,8 @@
                  gallery).
 
 Similar-logo outlines (2026-12-04), when the page's DINOv3 similarity file (make_fn_sims.py,
-<prefix>/sim/<query>.bin under IMAGE_ROOT) is there: unmarked tiles whose similarity to a keep or remove tile is
-at least the outline slider (default FN_SUGGEST_COS) get a dashed outline, and two buttons mark them all keep or
+<prefix>/sim/<query>.bin under IMAGE_ROOT) is there: unmarked tiles whose similarity to a keep or remove tile
+marked since the last Add (still in the grid) is at least the outline slider (default FN_SUGGEST_COS) get a dashed outline, and two buttons mark them all keep or
 all remove. Without the file the page works as before, without these. Marked tiles are drawn in their own
 Keep / Remove / Not similar sections below the grid; the Add button moves newly marked tiles there.
 

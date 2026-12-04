@@ -196,8 +196,8 @@ sudo labelweb-admin export-fn /srv/labelweb/data/fn_export    # fn_answers, fn_s
 The export uses opaque item ids; `fn_items_private.tsv` (Aqua only, in the pack folder) maps each to its
 gallery key, file_path and company.
 
-**Similar-logo outlines (DINOv3).** Unmarked logos whose DINOv3 similarity to a logo marked keep or remove is at
-least the page's *outline* slider (0.60-0.95, default 0.80) get a dashed outline, and two buttons mark them all
+**Similar-logo outlines (DINOv3).** Unmarked logos whose DINOv3 similarity to a logo marked keep or remove since
+the last Add (still in the grid) is at least the page's *outline* slider (0.60-0.95, default 0.80) get a dashed outline, and two buttons mark them all
 keep or all remove. Labellers can also right-click a logo for *not similar* (exported as no, like an unmarked
 tile). Similarities: DINOv3-B/16 CLS as in the audit (PCA-whitening to 256, L2), one file per page, made on Aqua;
 pages without their file work as before, without outlines.

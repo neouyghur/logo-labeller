@@ -74,8 +74,8 @@
          the logos you marked into their own sections below the grid.</p>
       {% if sim_url %}
       <p>A <span style="outline:2px dashed var(--focus);outline-offset:1px">dashed outline</span> shows logos very similar
-         to one you marked keep or remove; check them, then <strong>Keep / Remove the N outlined</strong> marks them all at
-         once. Lower the <strong>outline</strong> slider to find more look-alikes, raise it for closer ones only.</p>
+         to one you marked keep or remove since the last Add; check them, then <strong>Keep / Remove the N outlined</strong>
+         marks them all at once. <strong>Add</strong> clears the outlines. Lower the <strong>outline</strong> slider to find more look-alikes, raise it for closer ones only.</p>
       {% endif %}
       <div class="tools">
         <span class="count"><a href="#sec-keep" class="k"><span id="n-keep">0</span> keep</a>
@@ -208,9 +208,9 @@
   });
 
   // outlines from the page's DINOv3 tile-to-tile similarities (make_fn_sims.py); keep and remove both count
-  function rowsOf(...labels) {
+  function rowsOf(...labels) {   // marks made since the last Add: marked tiles still in the main grid
     const out = [];
-    for (const t of allTiles())
+    for (const t of grid.children)
       if (labels.includes(state(t))) { const i = sim.at.get(t.dataset.item); if (i !== undefined) out.push(i); }
     return out;
   }
