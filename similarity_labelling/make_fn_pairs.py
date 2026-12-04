@@ -1,7 +1,8 @@
 """Pairs for the gallery false-negative round on the labelling site (2026-12-04).
 
-Each pair is a cvpr2027 query and a gallery image that one of the 6 audit methods ranks high. A "yes" means the
-gallery image is an unlabelled positive (a false negative), to be removed through info/gallery_removed.txt.
+Each pair is a cvpr2027 query and a gallery image that one of the 6 audit methods ranks high. On the site a
+matching gallery image is marked keep (it becomes a positive of the query) or remove (it goes to
+info/gallery_removed.txt); unmarked ones stay in the gallery.
 
 Candidates: for each query and each of the 6 methods of the 2026-11-20 audit (stage-1 rankings,
 evaluation/results/10MLOGO_202610d_perquery/query_audit/<run>.npz), the first --k GALLERY images of the ranking.

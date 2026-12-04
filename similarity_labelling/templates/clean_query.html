@@ -16,9 +16,13 @@
   .side { flex: 1; min-width: 240px; font-size: 14px; }
   .side p { margin: 0 0 6px; }
   .tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .tools button:not(.primary) { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line);
+                                background: var(--bg); color: inherit; cursor: pointer; }
+  .tools button:disabled { opacity: .5; cursor: default; }
+  .tools #sugg-keep { border: 2px dashed var(--yes); } .tools #sugg-remove { border: 2px dashed var(--no); }
   .count { font-weight: 600; }
-  .count .y { color: var(--yes); } .count .u { color: var(--unsure); }
-  #status { color: var(--muted); font-size: 13px; }
+  .count .k { color: var(--yes); } .count .r { color: var(--no); } .count .n { color: var(--muted); }
+  #status, #rank-note { color: var(--muted); font-size: 13px; }
   #status.bad { color: var(--no); font-weight: 600; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile, 120px), 1fr));
           gap: 8px; margin: 14px 0; }
@@ -26,12 +30,17 @@
           padding: 4px; cursor: pointer; display: flex; align-items: center; justify-content: center;
           box-shadow: 0 0 0 1px var(--line); user-select: none; }
   .tile img { max-width: 100%; max-height: 100%; pointer-events: none; }
-  .tile.yes { border-color: var(--yes); box-shadow: none; }
-  .tile.unsure { border-color: var(--unsure); box-shadow: none; }
-  .tile.yes::after, .tile.unsure::after { position: absolute; top: 2px; right: 2px; color: #fff; font: 700 13px/20px system-ui;
-          width: 20px; height: 20px; border-radius: 10px; text-align: center; }
-  .tile.yes::after { content: "✓"; background: var(--yes); }
-  .tile.unsure::after { content: "?"; background: var(--unsure); }
+  .tile.keep { border-color: var(--yes); box-shadow: none; }
+  .tile.remove { border-color: var(--no); box-shadow: none; }
+  .tile.no { border-color: var(--muted); box-shadow: none; }
+  .tile.no img { opacity: .35; }
+  .tile.sugg { outline: 3px dashed var(--focus); outline-offset: 2px; }
+  .tile.keep::after, .tile.remove::after, .tile.no::after { position: absolute; top: 2px; right: 2px; color: #fff;
+          font: 700 11px/18px system-ui; height: 18px; min-width: 18px; padding: 0 5px; border-radius: 9px;
+          box-sizing: border-box; text-align: center; }
+  .tile.keep::after { content: "keep"; background: var(--yes); }
+  .tile.remove::after { content: "remove"; background: var(--no); }
+  .tile.no::after { content: "✗"; background: var(--muted); }
   nav.q { display: flex; justify-content: space-between; align-items: center; margin: 12px 0 24px; gap: 12px; }
   .legend { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 3px 0 8px; }
 </style>
@@ -51,15 +60,28 @@
       <p><strong>Query {{ query }}</strong> (blue frame) and some of its known matches
          (<span class="legend" style="background:#7cc39b"></span>real,
           <span class="legend" style="background:#8fb3e8"></span>generated).</p>
-      <p>Click every logo below that is <strong>the same or a similar logo</strong> to the query (same test as in the
-         similarity study). Click again for <strong>unsure</strong>, a third time to clear; shift-click goes straight to
-         unsure. Logos you leave unmarked count as <strong>not similar</strong> when you press Done.</p>
+      <p>Mark every logo below that matches the query. <strong>Click once: keep</strong> (it becomes a positive of
+         this query). <strong>Click twice: remove</strong> (it is taken out of the gallery). A third click clears;
+         shift-click goes straight to remove. <strong>Right-click</strong> (or alt-click) marks a logo
+         <strong>not similar</strong>. Logos you leave unmarked stay in the gallery as not similar when you press Done.</p>
+      {% if sim_url %}
+      <p><strong>Rank by my marks</strong> puts the logos most like your keep/remove marks and the known matches first,
+         and pushes down logos like your not-similar marks; your marked logos move to the end. A
+         <span style="outline:2px dashed var(--focus);outline-offset:1px">dashed outline</span> means very close to a
+         logo you marked keep or remove.</p>
+      {% endif %}
       <div class="tools">
-        <span class="count"><span class="y" id="n-yes">0</span> similar · <span class="u" id="n-unsure">0</span> unsure
-              · {{ grid | length }} logos</span>
+        <span class="count"><span class="k" id="n-keep">0</span> keep · <span class="r" id="n-remove">0</span> remove
+              · <span class="n" id="n-no">0</span> not similar · {{ grid | length }} logos</span>
         <label>size <input type="range" id="size" min="80" max="232" step="8" value="120"></label>
+        {% if sim_url %}
+        <button id="rank" disabled title="loading…">Rank by my marks</button>
+        <button id="sugg-keep" style="display:none"></button>
+        <button id="sugg-remove" style="display:none"></button>
+        {% endif %}
         <button class="primary" id="done-top">Done{% if done %} (finished before){% endif %}</button>
         <span id="status">all saved</span>
+        <span id="rank-note"></span>
       </div>
     </div>
   </div>
@@ -75,14 +97,22 @@
 <script>
 (() => {
   const saveUrl = {{ url_for('clean.save', query=query) | tojson }};
+  const simUrl = {{ sim_url | tojson }};
+  const SUGGEST = {{ suggest }};   // 255 * cosine
+  const LABELS = ["keep", "remove", "no"];
   const grid = document.getElementById("grid");
   const status = document.getElementById("status");
-  const pending = {};          // item -> "yes" | "unsure" | "" not yet acknowledged by the server
+  const rankBtn = document.getElementById("rank");
+  const suggBtn = { keep: document.getElementById("sugg-keep"), remove: document.getElementById("sugg-remove") };
+  const pending = {};          // item -> "keep" | "remove" | "no" | "" not yet acknowledged by the server
   let timer = null, busy = false;
+  let sim = null;              // {n, at: item -> row, base: Uint8Array(n), S: Uint8Array(n * n)}
+
+  const state = (t) => LABELS.find((l) => t.classList.contains(l)) || "";
 
   function counts() {
-    document.getElementById("n-yes").textContent = grid.querySelectorAll(".tile.yes").length;
-    document.getElementById("n-unsure").textContent = grid.querySelectorAll(".tile.unsure").length;
+    for (const k of LABELS)
+      document.getElementById("n-" + k).textContent = grid.querySelectorAll(".tile." + k).length;
   }
   function setStatus(text, bad) { status.textContent = text; status.classList.toggle("bad", !!bad); }
 
@@ -109,16 +139,93 @@
   }
   function schedule() { clearTimeout(timer); timer = setTimeout(() => flush(false), 600); }
 
+  function setMark(t, label) {
+    t.classList.remove(...LABELS);
+    if (label) t.classList.add(label);
+    pending[t.dataset.item] = label;
+  }
+  function changed() { counts(); suggest(); schedule(); }
+
   grid.addEventListener("click", (ev) => {
     const t = ev.target.closest(".tile");
-    if (!t) return;
-    const cur = t.classList.contains("yes") ? "yes" : t.classList.contains("unsure") ? "unsure" : "";
-    const nxt = ev.shiftKey ? (cur === "unsure" ? "" : "unsure") : { "": "yes", yes: "unsure", unsure: "" }[cur];
-    t.classList.remove("yes", "unsure");
-    if (nxt) t.classList.add(nxt);
-    pending[t.dataset.item] = nxt;
-    counts(); schedule();
+    if (!t || ev.ctrlKey) return;   // ctrl-click is the right-click on a Mac (contextmenu below)
+    const cur = state(t);
+    const nxt = ev.altKey ? (cur === "no" ? "" : "no")
+              : ev.shiftKey ? (cur === "remove" ? "" : "remove")
+              : { "": "keep", no: "keep", keep: "remove", remove: "" }[cur];
+    setMark(t, nxt); changed();
   });
+  grid.addEventListener("contextmenu", (ev) => {
+    const t = ev.target.closest(".tile");
+    if (!t) return;
+    ev.preventDefault();
+    setMark(t, state(t) === "no" ? "" : "no"); changed();
+  });
+
+  // feedback ranking on the page's DINOv3 similarities (make_fn_sims.py); keep and remove both count as matches
+  function rowsOf(...labels) {
+    const out = [];
+    for (const t of grid.children)
+      if (labels.includes(state(t))) { const i = sim.at.get(t.dataset.item); if (i !== undefined) out.push(i); }
+    return out;
+  }
+  function suggest() {
+    if (!sim) return;
+    const { n, at, S } = sim, Y = rowsOf("keep", "remove");
+    let k = 0;
+    for (const t of grid.children) {
+      let on = false;
+      const i = Y.length && !state(t) ? at.get(t.dataset.item) : undefined;
+      if (i !== undefined) for (const y of Y) if (S[i * n + y] >= SUGGEST) { on = true; break; }
+      t.classList.toggle("sugg", on);
+      k += on;
+    }
+    for (const [l, b] of Object.entries(suggBtn)) {
+      b.style.display = k ? "" : "none";
+      b.textContent = `${l === "keep" ? "Keep" : "Remove"} the ${k} outlined`;
+    }
+  }
+  function rank() {
+    if (!sim) return;
+    const { n, at, base, S } = sim, Y = rowsOf("keep", "remove"), N = rowsOf("no");
+    const tiles = [...grid.children], score = new Map();
+    for (const t of tiles) {
+      if (state(t)) continue;
+      const i = at.get(t.dataset.item);
+      if (i === undefined) { score.set(t, -256); continue; }
+      let p = base[i], q = 0;
+      for (const y of Y) if (S[i * n + y] > p) p = S[i * n + y];
+      for (const m of N) if (S[i * n + m] > q) q = S[i * n + m];
+      score.set(t, p - q);
+    }
+    const unmarked = tiles.filter((t) => !state(t)).sort((a, b) => score.get(b) - score.get(a));
+    const by = (l) => tiles.filter((t) => state(t) === l);
+    grid.append(...unmarked, ...by("keep"), ...by("remove"), ...by("no"));
+    grid.style.scrollMarginTop = document.querySelector(".head").offsetHeight + 8 + "px";
+    grid.scrollIntoView({ block: "start" });
+    document.getElementById("rank-note").textContent =
+      `ranked by ${Y.length} keep/remove + ${N.length} not similar marks: likely matches first, marked logos at the end`;
+  }
+  if (simUrl) {
+    fetch(simUrl).then((r) => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then((buf) => {
+      const dec = new TextDecoder();
+      if (dec.decode(new Uint8Array(buf, 0, 4)) !== "FNS1") throw new Error("not a similarity file");
+      const n = new DataView(buf).getUint32(4, true);
+      if (buf.byteLength !== 8 + 17 * n + n * n) throw new Error("wrong size");
+      const ids = dec.decode(new Uint8Array(buf, 8, 16 * n)), at = new Map();
+      for (let i = 0; i < n; i++) at.set(ids.slice(16 * i, 16 * i + 16), i);
+      sim = { n, at, base: new Uint8Array(buf, 8 + 16 * n, n), S: new Uint8Array(buf, 8 + 17 * n, n * n) };
+      rankBtn.disabled = false; rankBtn.title = "";
+      suggest();
+    }).catch(() => { rankBtn.title = "the ranking data could not be loaded"; });
+    rankBtn.addEventListener("click", rank);
+    for (const [l, b] of Object.entries(suggBtn))
+      b.addEventListener("click", () => {
+        for (const t of grid.querySelectorAll(".tile.sugg")) setMark(t, l);
+        changed();
+      });
+  }
+
   for (const id of ["done-top", "done-bottom"])
     document.getElementById(id).addEventListener("click", () => { clearTimeout(timer); flush(true); });
   addEventListener("pagehide", () => {

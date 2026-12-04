@@ -127,11 +127,12 @@ CREATE TABLE IF NOT EXISTS fn_items (
     img   TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS fn_items_query ON fn_items(query, kind, pos);
--- only marked tiles have a row; on a finished page every other tile counts as no
+-- only marked tiles have a row: keep (becomes a positive), remove (to gallery_removed.txt), no (marked not
+-- similar); on a finished page every other tile counts as no
 CREATE TABLE IF NOT EXISTS fn_marks (
     user_id    INTEGER NOT NULL REFERENCES users(id),
     item_id    INTEGER NOT NULL REFERENCES fn_items(id),
-    label      TEXT NOT NULL CHECK (label IN ('yes', 'unsure')),
+    label      TEXT NOT NULL CHECK (label IN ('keep', 'remove', 'no')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (user_id, item_id)
 );
@@ -684,6 +685,7 @@ def init_db():
     if "guided" not in user_columns:
         db().execute("ALTER TABLE users ADD COLUMN guided TEXT")
         db().commit()
+    clean.migrate_fn_marks()
     db().execute("PRAGMA journal_mode = WAL")
     click.echo(f"initialised {app.config['DB_PATH']}")
 

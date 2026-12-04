@@ -1,0 +1,19 @@
+#!/bin/bash -l
+#PBS -N fn_sims
+#PBS -P SYFBPN3413
+#PBS -l select=1:ncpus=4:mem=16GB
+#PBS -l walltime=2:00:00
+#PBS -o /work/SAIVT/LOGO/logs/labelling/
+#PBS -e /work/SAIVT/LOGO/logs/labelling/
+# DINOv3 similarity files for the feedback ranking on /clean/ (make_fn_sims.py), from the pack fn_pack.pbs made.
+# Smoke test: qsub -v QUERIES=3,OUT=/work/SAIVT/LOGO/labelling/fn_202612_smoke/sims fn_sims.pbs
+# Full run:   qsub fn_sims.pbs
+set -eo pipefail
+mkdir -p /work/SAIVT/LOGO/logs/labelling
+PACK=${PACK:-/work/SAIVT/LOGO/labelling/fn_202612/pack}
+OUT=${OUT:-/work/SAIVT/LOGO/labelling/fn_202612/sims}
+PY=$HOME/.conda/envs/10MLOGO/bin/python
+echo "pack: $PACK  out: $OUT  queries: ${QUERIES:-all}"
+cd "$HOME/workspace/Logo-dataset-projects/similarity_labelling"
+$PY -u make_fn_sims.py --pack "$PACK" --out "$OUT" --queries "${QUERIES:-0}"
+ls -la "$OUT"
