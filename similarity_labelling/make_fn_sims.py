@@ -1,4 +1,4 @@
-"""DINOv3 similarities for the feedback ranking on the /clean/ pages (2026-12-04).
+"""DINOv3 similarities for the similar-logo outlines on the /clean/ pages (2026-12-04).
 
 Features: DINOv3-B/16 CLS, as the audit's DINOv3 run uses them (raw -> PCA-whitening to 256 -> L2), cosine.
 For each query page of the pack (pack_fn.py's fn_items_private.tsv) writes <prefix>/sim/<query>.bin:
@@ -8,8 +8,9 @@ For each query page of the pack (pack_fn.py's fn_items_private.tsv) writes <pref
 
 Every similarity is a cosine clipped to [0, 1] and stored as round(255 * cos). base = a tile's highest similarity
 to the query or any of its known positives (q and every rp and sp of that query); a hidden check tile (itself an
-rp) is scored without its own entry. The page ranks unmarked tiles by
-max(base, similarity to the tiles marked yes) - max(similarity to the tiles marked no).
+rp) is scored without its own entry. The page outlines unmarked tiles whose tile-to-tile similarity to a tile
+marked keep or remove reaches its outline slider; base is not used by the page (it served a ranking button that
+was dropped the same day) and only feeds the held-out check below.
 
 All files go into --out/sims_fn.tar (extract into the VM's image root, like images_fn.tar) with MD5SUMS. The log
 ends with a check on held-out known positives: their rank among the page's candidates when scored by the query

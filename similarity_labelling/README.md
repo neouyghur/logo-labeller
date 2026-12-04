@@ -164,9 +164,11 @@ writes `labels_<sheet>_<labeller>.tsv` in the sheets' own export format, plus
 
 One grid page per cvpr2027 query, behind the team passcode (like `/review/`): the query, a strip of
 known matches (8 real, 4 generated positives) and its candidate gallery images. Labellers mark each
-logo that matches the query **keep** (one click: it becomes a positive of the query) or **remove** (two
-clicks: it goes to `cvpr2027/features/info/gallery_removed.txt`); a third click clears. Marks save as
+logo that matches the query **remove** (one click: it goes to `cvpr2027/features/info/gallery_removed.txt`)
+or **keep** (two clicks: it becomes a positive of the query); a third click clears. Marks save as
 they are made, and "Done" finishes the page, after which unmarked tiles count as no and stay in the gallery.
+Marked logos are listed in their own Keep / Remove / Not similar sections below the grid (they move there
+when the page reloads).
 
 Candidates (Aqua, `fn_pack.pbs`): `make_fn_pairs.py` takes, per query and per method of the 2026-11-20
 query audit (6 methods, `evaluation/results/10MLOGO_202610d_perquery/query_audit/*.npz`), the first 150
@@ -194,12 +196,11 @@ sudo labelweb-admin export-fn /srv/labelweb/data/fn_export    # fn_answers, fn_s
 The export uses opaque item ids; `fn_items_private.tsv` (Aqua only, in the pack folder) maps each to its
 gallery key, file_path and company.
 
-**Feedback ranking (DINOv3).** Labellers also right-click a logo for *not similar* (exported as no, like an
-unmarked tile). "Rank by my marks" re-sorts the unmarked logos by max(similarity to the query and its known
-positives, similarity to the logos marked keep or remove) - similarity to the logos marked not similar, likely
-matches first; logos within DINOv3 cosine 0.85 of a keep/remove logo get a dashed outline, and two buttons mark
-them all keep or all remove. Similarities: DINOv3-B/16 CLS as in the audit
-(PCA-whitening to 256, L2), one file per page, made on Aqua; pages without their file work as before.
+**Similar-logo outlines (DINOv3).** Unmarked logos whose DINOv3 similarity to a logo marked keep or remove is at
+least the page's *outline* slider (0.60-0.95, default 0.80) get a dashed outline, and two buttons mark them all
+keep or all remove. Labellers can also right-click a logo for *not similar* (exported as no, like an unmarked
+tile). Similarities: DINOv3-B/16 CLS as in the audit (PCA-whitening to 256, L2), one file per page, made on Aqua;
+pages without their file work as before, without outlines.
 
 ```bash
 qsub fn_sims.pbs        # -> /work/SAIVT/LOGO/labelling/fn_202612/sims/{sims_fn.tar,MD5SUMS}
@@ -259,7 +260,7 @@ Restore from it: `sqlite3 labels.sqlite3 < labels.sql`. The dump holds emails: k
 | `pack_images.py`, `pack_images.pbs` | Aqua side: collect the pair images into one tar |
 | `clean.py`, `templates/clean_*.html` | `/clean/` grid pages for gallery false negatives, `load-fn`, `export-fn` |
 | `make_fn_pairs.py`, `pack_fn.py`, `fn_pack.pbs` | Aqua side: false-negative candidates and their WebP pack |
-| `make_fn_sims.py`, `fn_sims.pbs` | Aqua side: per-page DINOv3 similarity files for the feedback ranking |
+| `make_fn_sims.py`, `fn_sims.pbs` | Aqua side: per-page DINOv3 similarity files for the similar-logo outlines |
 | `deploy/setup_vm.sh` | VM install: user, venv, env file, systemd, nginx, cron |
 | `deploy/labelweb-admin` | runs an admin command as `labelweb` with the env loaded |
 | `publish_repo.sh`, `deploy/labelweb-sync` | Aqua → GitHub → VM transfer (see above) |

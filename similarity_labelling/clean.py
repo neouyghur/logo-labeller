@@ -4,17 +4,16 @@
 /clean/next      the first query this labeller has not finished
 /clean/<query>   the query, a strip of its known matches (a few real and synthetic positives) and its candidate
                  gallery images, best rank first. A tile that matches the query is marked keep (it becomes a
-                 positive of the query) or remove (it goes to gallery_removed.txt): click = keep, again = remove,
-                 again = clear. Right-click: no (not similar; only steers the ranking). Marks save as they are
+                 positive of the query) or remove (it goes to gallery_removed.txt): click = remove, again = keep,
+                 again = clear. Right-click: no (not similar). Marks save as they are
                  made; "Done" finishes the page, and every tile left unmarked then counts as no (stays in the
                  gallery).
 
-Feedback ranking (2026-12-04), when the page's DINOv3 similarity file (make_fn_sims.py, <prefix>/sim/<query>.bin
-under IMAGE_ROOT) is there: "Rank by my marks" re-sorts the unmarked tiles by max(similarity to the query and its
-known positives, similarity to the tiles marked keep or remove) - similarity to the tiles marked no, likely
-matches first, marked tiles after them. Unmarked tiles at least FN_SUGGEST_COS from a keep or remove tile get a
-dashed outline, and two buttons mark them all keep or all remove. Without the file the page works as before,
-without these.
+Similar-logo outlines (2026-12-04), when the page's DINOv3 similarity file (make_fn_sims.py,
+<prefix>/sim/<query>.bin under IMAGE_ROOT) is there: unmarked tiles whose similarity to a keep or remove tile is
+at least the outline slider (default FN_SUGGEST_COS) get a dashed outline, and two buttons mark them all keep or
+all remove. Without the file the page works as before, without these. Marked tiles are drawn in their own
+Keep / Remove / Not similar sections below the grid.
 
 Items come from pack_fn.py (fn_items.csv): `load-fn CSV`. Two known real positives per query are hidden among
 the candidates (kind check); the share of them a labeller marks is their check recall.
@@ -33,7 +32,7 @@ from audit import audit_required
 bp = Blueprint("clean", __name__, url_prefix="/clean")
 
 FN_LABELS = ("keep", "remove", "no")
-FN_SUGGEST_COS = 0.85   # DINOv3 cosine at which an unmarked tile is outlined as close to a keep or remove tile
+FN_SUGGEST_COS = 0.80   # default DINOv3 cosine at which a tile is outlined as close to a keep or remove tile
 
 
 def migrate_fn_marks():
@@ -139,7 +138,7 @@ def page(query):
                if os.path.isfile(os.path.join(app.config["IMAGE_ROOT"], sim)) else None)
     return render_template("clean_query.html", query=query, q_img=by["query"][0]["img"],
                            refs_real=by["ref_real"], refs_synth=by["ref_synth"], grid=by["grid"], marks=marks,
-                           sim_url=sim_url, suggest=round(255 * FN_SUGGEST_COS),
+                           sim_url=sim_url, suggest=FN_SUGGEST_COS,
                            done=done, num=k + 1, total=len(order), n_mine=len(done_queries(uid)),
                            prev=url_for("clean.page", query=order[k - 1]) if k > 0 else None,
                            next=url_for("clean.page", query=order[k + 1]) if k + 1 < len(order) else None)

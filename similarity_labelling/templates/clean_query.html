@@ -22,7 +22,7 @@
   .tools #sugg-keep { border: 2px dashed var(--yes); } .tools #sugg-remove { border: 2px dashed var(--no); }
   .count { font-weight: 600; }
   .count .k { color: var(--yes); } .count .r { color: var(--no); } .count .n { color: var(--muted); }
-  #status, #rank-note { color: var(--muted); font-size: 13px; }
+  #status { color: var(--muted); font-size: 13px; }
   #status.bad { color: var(--no); font-weight: 600; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile, 120px), 1fr));
           gap: 8px; margin: 14px 0; }
@@ -41,6 +41,12 @@
   .tile.keep::after { content: "keep"; background: var(--yes); }
   .tile.remove::after { content: "remove"; background: var(--no); }
   .tile.no::after { content: "✗"; background: var(--muted); }
+  .grid, section.marked { scroll-margin-top: var(--headh, 230px); }
+  section.marked { margin: 18px 0 0; padding-top: 10px; border-top: 2px solid var(--line); }
+  section.marked h3 { margin: 0; font-size: 16px; }
+  section.marked h3 small { font-weight: 400; color: var(--muted); }
+  #sec-keep h3 { color: var(--yes); } #sec-remove h3 { color: var(--no); } #sec-no h3 { color: var(--muted); }
+  .count a { text-decoration: none; }
   nav.q { display: flex; justify-content: space-between; align-items: center; margin: 12px 0 24px; gap: 12px; }
   .legend { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 3px 0 8px; }
 </style>
@@ -60,34 +66,46 @@
       <p><strong>Query {{ query }}</strong> (blue frame) and some of its known matches
          (<span class="legend" style="background:#7cc39b"></span>real,
           <span class="legend" style="background:#8fb3e8"></span>generated).</p>
-      <p>Mark every logo below that matches the query. <strong>Click once: keep</strong> (it becomes a positive of
-         this query). <strong>Click twice: remove</strong> (it is taken out of the gallery). A third click clears;
-         shift-click goes straight to remove. <strong>Right-click</strong> (or alt-click) marks a logo
-         <strong>not similar</strong>. Logos you leave unmarked stay in the gallery as not similar when you press Done.</p>
+      <p>Mark every logo below that matches the query. <strong>Click once: remove</strong> (it is taken out of the
+         gallery). <strong>Click twice: keep</strong> (it becomes a positive of this query). A third click clears;
+         shift-click goes straight to keep. <strong>Right-click</strong> (or alt-click) marks a logo
+         <strong>not similar</strong>. Logos you leave unmarked stay in the gallery as not similar when you press Done. Marked logos are listed in
+         their own sections below the grid (they move there when the page reloads).</p>
       {% if sim_url %}
-      <p><strong>Rank by my marks</strong> puts the logos most like your keep/remove marks and the known matches first,
-         and pushes down logos like your not-similar marks; your marked logos move to the end. A
-         <span style="outline:2px dashed var(--focus);outline-offset:1px">dashed outline</span> means very close to a
-         logo you marked keep or remove.</p>
+      <p>A <span style="outline:2px dashed var(--focus);outline-offset:1px">dashed outline</span> shows logos very similar
+         to one you marked keep or remove; check them, then <strong>Keep / Remove the N outlined</strong> marks them all at
+         once. Lower the <strong>outline</strong> slider to find more look-alikes, raise it for closer ones only.</p>
       {% endif %}
       <div class="tools">
-        <span class="count"><span class="k" id="n-keep">0</span> keep · <span class="r" id="n-remove">0</span> remove
-              · <span class="n" id="n-no">0</span> not similar · {{ grid | length }} logos</span>
+        <span class="count"><a href="#sec-keep" class="k"><span id="n-keep">0</span> keep</a>
+              · <a href="#sec-remove" class="r"><span id="n-remove">0</span> remove</a>
+              · <a href="#sec-no" class="n"><span id="n-no">0</span> not similar</a> · {{ grid | length }} logos</span>
         <label>size <input type="range" id="size" min="80" max="232" step="8" value="120"></label>
         {% if sim_url %}
-        <button id="rank" disabled title="loading…">Rank by my marks</button>
+        <label title="DINOv3 similarity a logo needs to a keep/remove logo to be outlined">outline
+          <input type="range" id="sugg-th" min="0.60" max="0.95" step="0.01" value="{{ '%.2f' % suggest }}">
+          <span id="sugg-val">{{ '%.2f' % suggest }}</span></label>
         <button id="sugg-keep" style="display:none"></button>
         <button id="sugg-remove" style="display:none"></button>
         {% endif %}
         <button class="primary" id="done-top">Done{% if done %} (finished before){% endif %}</button>
         <span id="status">all saved</span>
-        <span id="rank-note"></span>
       </div>
     </div>
   </div>
 </div>
+<div id="tiles">
 <div class="grid" id="grid">
-  {% for r in grid %}<div class="tile{% if marks.get(r.item) %} {{ marks[r.item] }}{% endif %}" data-item="{{ r.item }}"><img loading="lazy" src="{{ url_for('image', relpath=r.img) }}" alt=""></div>{% endfor %}
+  {% for r in grid if not marks.get(r.item) %}<div class="tile" data-item="{{ r.item }}"><img loading="lazy" src="{{ url_for('image', relpath=r.img) }}" alt=""></div>{% endfor %}
+</div>
+{% for label, title, note in [('keep', 'Keep', 'become positives of this query'), ('remove', 'Remove', 'taken out of the gallery'), ('no', 'Not similar', 'stay in the gallery')] %}
+<section class="marked" id="sec-{{ label }}">
+  <h3>{{ title }} <small>{{ note }}</small></h3>
+  <div class="grid" id="grid-{{ label }}">
+    {% for r in grid if marks.get(r.item) == label %}<div class="tile {{ label }}" data-item="{{ r.item }}"><img loading="lazy" src="{{ url_for('image', relpath=r.img) }}" alt=""></div>{% endfor %}
+  </div>
+</section>
+{% endfor %}
 </div>
 <nav class="q">
   {% if prev %}<a href="{{ prev }}">← previous query</a>{% else %}<span></span>{% endif %}
@@ -98,21 +116,29 @@
 (() => {
   const saveUrl = {{ url_for('clean.save', query=query) | tojson }};
   const simUrl = {{ sim_url | tojson }};
-  const SUGGEST = {{ suggest }};   // 255 * cosine
+  let SUGGEST = Math.round(255 * {{ suggest }});   // outline bar, 255 * DINOv3 cosine (the outline slider)
   const LABELS = ["keep", "remove", "no"];
-  const grid = document.getElementById("grid");
+  const tilesEl = document.getElementById("tiles");          // the main grid and the three marked sections
+  const grid = document.getElementById("grid");               // unmarked tiles
+  const secGrid = Object.fromEntries(LABELS.map((l) => [l, document.getElementById("grid-" + l)]));
+  const allTiles = () => [...tilesEl.querySelectorAll(".tile")];
   const status = document.getElementById("status");
-  const rankBtn = document.getElementById("rank");
   const suggBtn = { keep: document.getElementById("sugg-keep"), remove: document.getElementById("sugg-remove") };
   const pending = {};          // item -> "keep" | "remove" | "no" | "" not yet acknowledged by the server
   let timer = null, busy = false;
-  let sim = null;              // {n, at: item -> row, base: Uint8Array(n), S: Uint8Array(n * n)}
+  let sim = null;              // {n, at: item -> row, S: Uint8Array(n * n)}
 
   const state = (t) => LABELS.find((l) => t.classList.contains(l)) || "";
 
   function counts() {
     for (const k of LABELS)
-      document.getElementById("n-" + k).textContent = grid.querySelectorAll(".tile." + k).length;
+      document.getElementById("n-" + k).textContent = tilesEl.querySelectorAll(".tile." + k).length;
+  }
+  function sections() {   // hide a section with no tiles in it
+    for (const l of LABELS) secGrid[l].parentElement.style.display = secGrid[l].children.length ? "" : "none";
+  }
+  function headHeight() {
+    document.documentElement.style.setProperty("--headh", document.querySelector(".head").offsetHeight + 8 + "px");
   }
   function setStatus(text, bad) { status.textContent = text; status.classList.toggle("bad", !!bad); }
 
@@ -146,34 +172,34 @@
   }
   function changed() { counts(); suggest(); schedule(); }
 
-  grid.addEventListener("click", (ev) => {
+  tilesEl.addEventListener("click", (ev) => {
     const t = ev.target.closest(".tile");
     if (!t || ev.ctrlKey) return;   // ctrl-click is the right-click on a Mac (contextmenu below)
     const cur = state(t);
     const nxt = ev.altKey ? (cur === "no" ? "" : "no")
-              : ev.shiftKey ? (cur === "remove" ? "" : "remove")
-              : { "": "keep", no: "keep", keep: "remove", remove: "" }[cur];
+              : ev.shiftKey ? (cur === "keep" ? "" : "keep")
+              : { "": "remove", no: "remove", remove: "keep", keep: "" }[cur];
     setMark(t, nxt); changed();
   });
-  grid.addEventListener("contextmenu", (ev) => {
+  tilesEl.addEventListener("contextmenu", (ev) => {
     const t = ev.target.closest(".tile");
     if (!t) return;
     ev.preventDefault();
     setMark(t, state(t) === "no" ? "" : "no"); changed();
   });
 
-  // feedback ranking on the page's DINOv3 similarities (make_fn_sims.py); keep and remove both count as matches
+  // outlines from the page's DINOv3 tile-to-tile similarities (make_fn_sims.py); keep and remove both count
   function rowsOf(...labels) {
     const out = [];
-    for (const t of grid.children)
+    for (const t of allTiles())
       if (labels.includes(state(t))) { const i = sim.at.get(t.dataset.item); if (i !== undefined) out.push(i); }
     return out;
   }
   function suggest() {
     if (!sim) return;
-    const { n, at, S } = sim, Y = rowsOf("keep", "remove");
+    const { n, at, S } = sim, Y = rowsOf("keep", "remove");   // tiles marked keep or remove
     let k = 0;
-    for (const t of grid.children) {
+    for (const t of allTiles()) {
       let on = false;
       const i = Y.length && !state(t) ? at.get(t.dataset.item) : undefined;
       if (i !== undefined) for (const y of Y) if (S[i * n + y] >= SUGGEST) { on = true; break; }
@@ -185,27 +211,6 @@
       b.textContent = `${l === "keep" ? "Keep" : "Remove"} the ${k} outlined`;
     }
   }
-  function rank() {
-    if (!sim) return;
-    const { n, at, base, S } = sim, Y = rowsOf("keep", "remove"), N = rowsOf("no");
-    const tiles = [...grid.children], score = new Map();
-    for (const t of tiles) {
-      if (state(t)) continue;
-      const i = at.get(t.dataset.item);
-      if (i === undefined) { score.set(t, -256); continue; }
-      let p = base[i], q = 0;
-      for (const y of Y) if (S[i * n + y] > p) p = S[i * n + y];
-      for (const m of N) if (S[i * n + m] > q) q = S[i * n + m];
-      score.set(t, p - q);
-    }
-    const unmarked = tiles.filter((t) => !state(t)).sort((a, b) => score.get(b) - score.get(a));
-    const by = (l) => tiles.filter((t) => state(t) === l);
-    grid.append(...unmarked, ...by("keep"), ...by("remove"), ...by("no"));
-    grid.style.scrollMarginTop = document.querySelector(".head").offsetHeight + 8 + "px";
-    grid.scrollIntoView({ block: "start" });
-    document.getElementById("rank-note").textContent =
-      `ranked by ${Y.length} keep/remove + ${N.length} not similar marks: likely matches first, marked logos at the end`;
-  }
   if (simUrl) {
     fetch(simUrl).then((r) => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then((buf) => {
       const dec = new TextDecoder();
@@ -214,14 +219,17 @@
       if (buf.byteLength !== 8 + 17 * n + n * n) throw new Error("wrong size");
       const ids = dec.decode(new Uint8Array(buf, 8, 16 * n)), at = new Map();
       for (let i = 0; i < n; i++) at.set(ids.slice(16 * i, 16 * i + 16), i);
-      sim = { n, at, base: new Uint8Array(buf, 8 + 16 * n, n), S: new Uint8Array(buf, 8 + 17 * n, n * n) };
-      rankBtn.disabled = false; rankBtn.title = "";
+      sim = { n, at, S: new Uint8Array(buf, 8 + 17 * n, n * n) };
       suggest();
-    }).catch(() => { rankBtn.title = "the ranking data could not be loaded"; });
-    rankBtn.addEventListener("click", rank);
+    }).catch(() => { document.getElementById("sugg-val").textContent = "(not available)"; });
+    const th = document.getElementById("sugg-th"), thVal = document.getElementById("sugg-val");
+    try { const v = localStorage.getItem("fn-outline"); if (v) th.value = v; } catch (e) {}
+    const applyTh = () => { SUGGEST = Math.round(255 * Number(th.value)); thVal.textContent = Number(th.value).toFixed(2); };
+    th.addEventListener("input", () => { applyTh(); suggest(); try { localStorage.setItem("fn-outline", th.value); } catch (e) {} });
+    applyTh();
     for (const [l, b] of Object.entries(suggBtn))
       b.addEventListener("click", () => {
-        for (const t of grid.querySelectorAll(".tile.sugg")) setMark(t, l);
+        for (const t of tilesEl.querySelectorAll(".tile.sugg")) setMark(t, l);
         changed();
       });
   }
@@ -237,9 +245,10 @@
 
   const size = document.getElementById("size");
   try { const v = localStorage.getItem("fn-tile"); if (v) size.value = v; } catch (e) {}
-  const applySize = () => grid.style.setProperty("--tile", size.value + "px");
+  const applySize = () => tilesEl.style.setProperty("--tile", size.value + "px");
   size.addEventListener("input", () => { applySize(); try { localStorage.setItem("fn-tile", size.value); } catch (e) {} });
-  applySize(); counts();
+  applySize(); counts(); sections(); headHeight();
+  addEventListener("resize", headHeight);
 })();
 </script>
 {% endblock %}
