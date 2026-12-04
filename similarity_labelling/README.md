@@ -167,8 +167,8 @@ known matches (8 real, 4 generated positives) and its candidate gallery images. 
 logo that matches the query **remove** (one click: it goes to `cvpr2027/features/info/gallery_removed.txt`)
 or **keep** (two clicks: it becomes a positive of the query); a third click clears. Marks save as
 they are made, and "Done" finishes the page, after which unmarked tiles count as no and stay in the gallery.
-Marked logos are listed in their own Keep / Remove / Not similar sections below the grid (they move there
-when the page reloads).
+Marked logos are listed in their own Keep / Remove / Not similar sections below the grid: the **Add** button
+moves them there (marks are saved as they are made; Add only tidies the page), and a reload draws them there.
 
 Candidates (Aqua, `fn_pack.pbs`): `make_fn_pairs.py` takes, per query and per method of the 2026-11-20
 query audit (6 methods, `evaluation/results/10MLOGO_202610d_perquery/query_audit/*.npz`), the first 150

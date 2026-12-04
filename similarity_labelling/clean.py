@@ -13,7 +13,7 @@ Similar-logo outlines (2026-12-04), when the page's DINOv3 similarity file (make
 <prefix>/sim/<query>.bin under IMAGE_ROOT) is there: unmarked tiles whose similarity to a keep or remove tile is
 at least the outline slider (default FN_SUGGEST_COS) get a dashed outline, and two buttons mark them all keep or
 all remove. Without the file the page works as before, without these. Marked tiles are drawn in their own
-Keep / Remove / Not similar sections below the grid.
+Keep / Remove / Not similar sections below the grid; the Add button moves newly marked tiles there.
 
 Items come from pack_fn.py (fn_items.csv): `load-fn CSV`. Two known real positives per query are hidden among
 the candidates (kind check); the share of them a labeller marks is their check recall.
@@ -120,7 +120,7 @@ def next_query():
 def page(query):
     uid = session["user_id"]
     by = {k: [] for k in ("query", "ref_real", "ref_synth", "grid")}
-    for r in db().execute("SELECT item, kind, img FROM fn_items WHERE query = ? ORDER BY pos", (query,)):
+    for r in db().execute("SELECT item, kind, img, pos FROM fn_items WHERE query = ? ORDER BY pos", (query,)):
         by["grid" if r["kind"] in ("cand", "check") else r["kind"]].append(r)
     if not by["query"]:
         abort(404)
